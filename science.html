@@ -883,7 +883,7 @@ const doExcel=async()=>{
  const st=DB.settings,clsN=curC().pc||curC().name,col=XLSX.utils.encode_col,nn=v=>v===undefined?'':v;
  const metaTxt=[st.school&&('المدرسة: '+st.school),'الصف/الشعبة: '+clsN,st.teacher&&('المعلم: '+st.teacher)].concat(isPro()?[]:['نسخة تجريبية']).filter(Boolean).join('     |     ');
  const top=(o,w,title)=>{mg(o,0,0,0,w-1,T(title),ST.title);mg(o,1,0,1,w-1,metaTxt,ST.meta)};
- const used=new Set(['الملخص النهائي','الملاحظات']);
+ const used=new Set(['الملخص النهائي','الملاحظات','صفحة الرصد']);
  const sn=t=>{const b=String(t).replace(/[\\\/?*\[\]:]/g,' ').trim().slice(0,28)||'فترة';let n=b,k=2;while(used.has(n)){n=b.slice(0,26)+' '+k;k++}used.add(n);return n};
  const names=CR.map(p=>sn(p.title));
 
@@ -924,6 +924,17 @@ const doExcel=async()=>{
    if(tc)put(o,r,xc,fu?finalTot(s)/M:'',B(z,'p'),(full&&fc!==null)?'IF('+col(fc)+R+'="","",'+col(fc)+R+'/'+M+')':undefined)});
   return fin(o,[5,32].concat(Array(tc?N+(SB>=0?1:0):0).fill(18),wc!==null?[20]:[],ec!==null?[16]:[],tc?(SM?[12]:[18,12]):[]),{0:30,1:22,2:44},24,{xSplit:2,ySplit:3,topLeftCell:'C4',activePane:'bottomRight',state:'frozen'});
  };
+ const recSheet=()=>{
+  const C=RECC(),w=2+C.length,o=sheet();top(o,w,'صفحة رصد الدرجات في دفتر الدرجات');
+  const fc={b:'0B2FD6',r:'D10000',k:'000000'};
+  ['م','اسم الطالب'].concat(C.map(c=>c.h)).forEach((h,c)=>put(o,2,c,h,ST.hd));
+  S.forEach((s,i)=>{const r=3+i;put(o,r,0,HD(i+1),B(false));put(o,r,1,pname(s.name),B(false,'n'));
+   C.forEach((c,k)=>{const v=recCell(s,c.id);put(o,r,2+k,v.t,{font:{bold:true,sz:13,color:{rgb:fc[v.c]}},alignment:AL(),border:BR})})});
+  const r0=3+S.length+1;mg(o,r0,0,r0,w-1,'تعليمات رصد الدرجات في دفاتر الدرجات',ST.hd);
+  RECI.forEach((t,k)=>mg(o,r0+1+k,0,r0+1+k,w-1,(k+1)+'- '+t,{font:{sz:11},alignment:AL('right'),border:BR}));
+  const hts={0:30,1:22,2:30};hts[r0+5]=34;
+  return fin(o,[6,36].concat(C.map(()=>20)),hts,24,{xSplit:2,ySplit:3,topLeftCell:'C4',activePane:'bottomRight',state:'frozen'});
+ };
  const notesSheet=()=>{
   const L=[];S.forEach((s,i)=>nsorted(s,true).forEach(n=>L.push([i,s,n])));if(!L.length)return null;
   const o=sheet();top(o,4,'سجل ملاحظات الطلاب');
@@ -936,6 +947,7 @@ const doExcel=async()=>{
   const wb=XLSX.utils.book_new();wb.Workbook={Views:[{RTL:true}]};
   CR.forEach((p,i)=>{if(pfPageOK(p))XLSX.utils.book_append_sheet(wb,periodSheet(i),names[i])});
   if(pfTot()||(EXM()&&pfExam()))XLSX.utils.book_append_sheet(wb,sumSheet(),'الملخص النهائي');
+  if(recOn())XLSX.utils.book_append_sheet(wb,recSheet(),'صفحة الرصد');
   const ns=pfNotes()?notesSheet():null;if(ns)XLSX.utils.book_append_sheet(wb,ns,'الملاحظات');if(!wb.SheetNames.length)throw new Error('لم تُحدَّد أي بنود للتصدير');
   const buf=XLSX.write(wb,{type:'array',bookType:'xlsx'});
   const blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
@@ -974,6 +986,7 @@ const RC=`#pt .rp{font-family:-apple-system,"Geeza Pro",Tahoma,Arial,sans-serif;
 #pt .rp .stu-photo{width:80px;height:80px;border-radius:50%;object-fit:cover;border:2px solid #1f3864;display:block;margin:0 auto 8px}
 #pt .rp .notes{border:1px solid #444;border-radius:6px;min-height:44px;padding:5px;font-size:11px;margin-bottom:6px}
 #pt .rp .sig{display:flex;justify-content:space-around;font-size:12px;margin-top:14px}
+#pt .rp .rcb{color:#0b2fd6;font-weight:700;font-size:13px}#pt .rp .rcr{color:#d10000;font-weight:700;font-size:13px}#pt .rp .rck{font-weight:700;font-size:13px}
 #pt .rp .brk{break-inside:avoid}
 #pt .rp.cl .avatar-cell img{width:26px;height:26px;border-radius:50%;object-fit:cover;border:1px solid #666}
 #pt .pb{page-break-before:always;break-before:page}
@@ -1016,6 +1029,25 @@ function periodTableHTML(p){
  const rows=S.map((s,i)=>`<tr><td>${i+1}</td><td class="n avatar-cell">${s.photo?`<img src="${s.photo}" alt=""> `:''}${esc(pname(s.name))}</td>${its.map(it=>`<td${(it.cnt&&n>7)?' class="tt"':''}>${cv(iv(s,P,it))}</td>`).join('')}${tc?`<td class="tt">${cv(pT(s,P))}</td>`:''}</tr>`).join('');
  return `<table>${cg}<thead>${top}</thead><tbody>${rows}</tbody></table>`;
 }
+
+const RECI=['رصد درجات الاختبار القصير والأعمال بالقلم الأزرق','مجموع الأعمال بالقلم الأحمر','غياب الطالب عن الاختبار القصير أو اختبار الورقة الأولى أو العملي (علوم): يكتب «غ» بالقلم الأحمر','الغياب المستمر: يكتب «غ م» بالقلم الأحمر','إذا حصل الطالب على صفر في الاختبار القصير أو اختبار الورقة الأولى أو العملي (علوم): يكتب بالحروف كلمة «صفر» بالقلم الأحمر','كتابة الدرجات بخط واضح في الأرقام، خاصة الرقمين ٢ و ٣','كتابة الدرجات باللغة العربية (بالأرقام العربية)'];
+const HD=x=>String(x).replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]).replace('.','٫');
+const RECC=()=>{const q=SUBQ(),E=EXM();if(q>=0)return[{id:'w',h:'مجموع الأعمال ('+HD(SUBMAX())+')'},{id:'q',h:CR[q].title+' ('+HD(pMax(CR[q]))+')'},{id:'t',h:'المجموع ('+HD(MAXALL())+')'}];
+ const a=[{id:'w',h:WLBL()+' ('+HD(WMAX())+')'}];if(E){a.push({id:'q',h:CF().exam.label+' ('+HD(E)+')'});a.push({id:'t',h:'المجموع ('+HD(MAXALL())+')'})}return a};
+const recQ=s=>{const q=SUBQ();return q>=0?pT(s,CR[q]):(hasExam(s)?Number(exam(s)):undefined)};
+/* قيمة الخلية في صفحة الرصد: {t:نص, c:'b' أزرق | 'r' أحمر | 'k' أسود} */
+const recCell=(s,id)=>{const q=SUBQ(),held=S.some(x=>recQ(x)!==undefined);
+ if(id==='w'){const v=q>=0?subT(s):(worksDone(s)?tot(s):undefined);return v===undefined?{t:'',c:'r'}:{t:HD(f(v)),c:'r'}}
+ if(id==='q'){const v=recQ(s);if(s.ab)return{t:'غ م',c:'r'};if(v===undefined)return held?{t:'غ',c:'r'}:{t:'',c:'b'};return v===0?{t:'صفر',c:'r'}:{t:HD(f(v)),c:'b'}}
+ if(s.ab)return{t:'غ م',c:'r'};return isFull(s)?{t:HD(f(finalTot(s))),c:'k'}:{t:'',c:'k'}};
+const recOn=()=>(pfTot()||(EXM()&&pfExam()))&&S.length>0;
+
+function recordHTML(){
+ const C=RECC(),cg=`<colgroup><col style="width:28px"><col style="width:42%"></colgroup>`;
+ const top=`<tr><th>م</th><th>اسم الطالب</th>${C.map(c=>`<th>${esc(c.h)}</th>`).join('')}</tr>`;
+ const rows=S.map((s,i)=>`<tr><td>${HD(i+1)}</td><td class="n">${esc(pname(s.name))}</td>${C.map(c=>{const v=recCell(s,c.id);return `<td class="rc${v.c}">${esc(v.t)}</td>`}).join('')}</tr>`).join('');
+ return `<table>${cg}<thead>${top}</thead><tbody>${rows}</tbody></table><div class="notes brk"><b>تعليمات رصد الدرجات في دفاتر الدرجات</b><ul style="margin:4px 0 0;padding-right:18px;line-height:1.7">${RECI.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></div>`;
+}
 function summaryTableHTML(){
  const W=WMAX(),E=EXM(),M=MAXALL(),N=CR.length,tc=pfTot(),ex=!!E&&pfExam(),SB=tc?SUBQ():-1;
  const top=`<tr><th>م</th><th>اسم الطالب</th>${tc?CR.map((p,k)=>(k===SB?`<th class="tt">مجموع الأعمال (${SUBMAX()})</th>`:'')+`<th>${esc(p.title)} (${pMax(p)})</th>`).join(''):''}${(tc&&N>1)?`<th class="tt">${WLBL()} (${W})</th>`:''}${ex?`<th>${esc(CF().exam.label)} (${E})</th>`:''}${(tc&&!SAME())?`<th class="tt">المجموع النهائي (${M})</th>`:''}${tc?'<th>النسبة</th>':''}</tr>`;
@@ -1029,7 +1061,7 @@ function classHTML(){
  const sg=n=>`<div class="sig"><span>المعلم: ${esc(DB.settings.teacher||'................................')}</span><span>رئيس القسم: ................................</span></div><div class="page-footer">${esc(lbl(n-1))}</div>`;
  const pages=CR.map((p,i)=>!pfPageOK(p)?'':`<div class="rp cl">${head(T('كشف متابعة درجات '+SUBJ()),esc(p.title))}${periodTableHTML(i)}${sg(i+1)}</div><div class="pb"></div>`).join('');
  const sub=EXM()?'مجموع الأعمال ('+WMAX()+') + '+esc(CF().exam.label)+' ('+EXM()+') = '+MAXALL()+' درجة':'مجموع الأعمال = '+WMAX()+' درجة';
- return pages+((pfTot()||(EXM()&&pfExam()))?`<div class="rp cl">${head(T('الملخص النهائي لأعمال الفصل'),sub)}${summaryTableHTML()}${sg(N+1)}</div>`:'');
+ return pages+((pfTot()||(EXM()&&pfExam()))?`<div class="rp cl">${head(T('الملخص النهائي لأعمال الفصل'),sub)}${summaryTableHTML()}${sg(N+1)}</div>`:'')+(recOn()?`<div class="pb"></div><div class="rp cl">${head(T('صفحة رصد الدرجات في دفتر الدرجات'),'نسخة للنقل إلى دفتر الدرجات')}${recordHTML()}<div class="sig"><span>المعلم: ${esc(DB.settings.teacher||'................................')}</span><span>رئيس القسم: ................................</span></div><div class="page-footer">صفحة الرصد</div></div>`:'');
 }
 function stuHTML(s){
  const M=MAXALL();
