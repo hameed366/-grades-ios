@@ -928,12 +928,12 @@ const doExcel=async()=>{
   const C=RECC(),w=2+C.length,o=sheet();top(o,w,'صفحة رصد الدرجات في دفتر الدرجات');
   const fc={b:'0B2FD6',r:'D10000',k:'000000'};
   ['م','اسم الطالب'].concat(C.map(c=>c.h)).forEach((h,c)=>put(o,2,c,h,ST.hd));
-  S.forEach((s,i)=>{const r=3+i;put(o,r,0,HD(i+1),B(false));put(o,r,1,pname(s.name),B(false,'n'));
-   C.forEach((c,k)=>{const v=recCell(s,c.id);put(o,r,2+k,v.t,{font:{bold:true,sz:13,color:{rgb:fc[v.c]}},alignment:AL(),border:BR})})});
+  S.forEach((s,i)=>{const r=3+i;put(o,r,0,HD(i+1),{font:{name:'Farah',sz:16},alignment:AL(),border:BR});put(o,r,1,pname(s.name),B(false,'n'));
+   C.forEach((c,k)=>{const v=recCell(s,c.id);put(o,r,2+k,v.t,{font:{name:'Farah',bold:true,sz:16,color:{rgb:fc[v.c]}},alignment:AL(),border:BR})})});
   const r0=3+S.length+1;mg(o,r0,0,r0,w-1,'تعليمات رصد الدرجات في دفاتر الدرجات',ST.hd);
   RECI.forEach((t,k)=>mg(o,r0+1+k,0,r0+1+k,w-1,(k+1)+'- '+t,{font:{sz:11},alignment:AL('right'),border:BR}));
   const hts={0:30,1:22,2:30};hts[r0+5]=34;
-  return fin(o,[6,36].concat(C.map(()=>20)),hts,24,{xSplit:2,ySplit:3,topLeftCell:'C4',activePane:'bottomRight',state:'frozen'});
+  for(let i=0;i<S.length;i++)hts[3+i]=30;return fin(o,[6,36].concat(C.map(()=>22)),hts,24,{xSplit:2,ySplit:3,topLeftCell:'C4',activePane:'bottomRight',state:'frozen'});
  };
  const notesSheet=()=>{
   const L=[];S.forEach((s,i)=>nsorted(s,true).forEach(n=>L.push([i,s,n])));if(!L.length)return null;
@@ -1032,14 +1032,15 @@ function periodTableHTML(p){
 
 const RECI=['رصد درجات الاختبار القصير والأعمال بالقلم الأزرق','مجموع الأعمال بالقلم الأحمر','غياب الطالب عن الاختبار القصير أو اختبار الورقة الأولى أو العملي (علوم): يكتب «غ» بالقلم الأحمر','الغياب المستمر: يكتب «غ م» بالقلم الأحمر','إذا حصل الطالب على صفر في الاختبار القصير أو اختبار الورقة الأولى أو العملي (علوم): يكتب بالحروف كلمة «صفر» بالقلم الأحمر','كتابة الدرجات بخط واضح في الأرقام، خاصة الرقمين ٢ و ٣','كتابة الدرجات باللغة العربية (بالأرقام العربية)'];
 const HD=x=>String(x).replace(/\d/g,d=>'٠١٢٣٤٥٦٧٨٩'[d]).replace('.','٫');
-const RECC=()=>{const q=SUBQ(),E=EXM();if(q>=0)return[{id:'w',h:'مجموع الأعمال ('+HD(SUBMAX())+')'},{id:'q',h:CR[q].title+' ('+HD(pMax(CR[q]))+')'},{id:'t',h:'المجموع ('+HD(MAXALL())+')'}];
+const RECC=()=>{const q=SUBQ(),E=EXM();if(q>=0)return[{id:'w',h:'مجموع الأعمال ('+HD(SUBMAX())+')'},{id:'q',h:CR[q].title+' ('+HD(pMax(CR[q]))+')'},{id:'t',h:'المجموع ('+HD(rnd(SUBMAX()+Number(pMax(CR[q]))))+')'}];
  const a=[{id:'w',h:WLBL()+' ('+HD(WMAX())+')'}];if(E){a.push({id:'q',h:CF().exam.label+' ('+HD(E)+')'});a.push({id:'t',h:'المجموع ('+HD(MAXALL())+')'})}return a};
 const recQ=s=>{const q=SUBQ();return q>=0?pT(s,CR[q]):(hasExam(s)?Number(exam(s)):undefined)};
 /* قيمة الخلية في صفحة الرصد: {t:نص, c:'b' أزرق | 'r' أحمر | 'k' أسود} */
+const recTot=s=>{const q=SUBQ();if(q>=0){const a=subT(s),b=pT(s,CR[q]);return(a===undefined||b===undefined)?undefined:rnd(a+b)}return isFull(s)?finalTot(s):undefined};
 const recCell=(s,id)=>{const q=SUBQ(),held=S.some(x=>recQ(x)!==undefined);
  if(id==='w'){const v=q>=0?subT(s):(worksDone(s)?tot(s):undefined);return v===undefined?{t:'',c:'r'}:{t:HD(f(v)),c:'r'}}
  if(id==='q'){const v=recQ(s);if(s.ab)return{t:'غ م',c:'r'};if(v===undefined)return held?{t:'غ',c:'r'}:{t:'',c:'b'};return v===0?{t:'صفر',c:'r'}:{t:HD(f(v)),c:'b'}}
- if(s.ab)return{t:'غ م',c:'r'};return isFull(s)?{t:HD(f(finalTot(s))),c:'k'}:{t:'',c:'k'}};
+ if(s.ab)return{t:'غ م',c:'r'};const tv=recTot(s);return tv===undefined?{t:'',c:'k'}:{t:HD(f(tv)),c:'k'}};
 const recOn=()=>(pfTot()||(EXM()&&pfExam()))&&S.length>0;
 
 function recordHTML(){
