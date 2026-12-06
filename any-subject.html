@@ -452,7 +452,10 @@ const hasExam=s=>EXM()>0&&exam(s)!==undefined&&exam(s)!=='';
 const finalTot=s=>rnd(tot(s)+(hasExam(s)?Math.max(0,Math.min(EXM(),Number(exam(s))||0)):0));
 const worksDone=s=>CR.every(p=>pT(s,p)!==undefined);
 const isFull=s=>worksDone(s)&&(EXM()===0||hasExam(s));
-const SAME=()=>EXM()===0&&CR.length>1;const WLBL=()=>SAME()?'المجموع الكلي':'مجموع الأعمال';
+const SAME=()=>EXM()===0&&CR.length>1;const SUBQ=()=>{const q=CR.findIndex(p=>/الاختبار القصير/.test(p.title));return(q>=2&&CR.slice(0,q).every(p=>/الأسابيع/.test(p.title)))?q:-1};
+const SUBMAX=()=>{const q=SUBQ();return q<0?0:rnd(CR.slice(0,q).reduce((a,p)=>a+Number(pMax(p)),0))};
+const subT=s=>{const q=SUBQ();if(q<0)return undefined;const a=CR.slice(0,q);return a.every(p=>pT(s,p)!==undefined)?rnd(a.reduce((x,p)=>x+pSum(s,p),0)):undefined};
+const WLBL=()=>SAME()?'المجموع الكلي':(SUBQ()>=0?'المجموع':'مجموع الأعمال');
 const fx=(v,m)=>(v===undefined?'—':f(v))+' / '+m;
 const stepFor=m=>Number(m)<=6?0.5:1;
 function waLines(s){const o=[];CR.forEach(p=>{o.push('*'+p.title+':* '+fx(pT(s,p),pMax(p)));p.items.forEach(i=>o.push('  • '+i.label+': '+fx(iv(s,p,i),i.max)));o.push('')});
@@ -905,21 +908,22 @@ const doExcel=async()=>{
   return fin(o,[5,32].concat(Array(n).fill(n>7?12:14),tc?[16]:[]),{0:30,1:22,2:n>7?70:44},24,{xSplit:2,ySplit:3,topLeftCell:'C4',activePane:'bottomRight',state:'frozen'});
  };
  const sumSheet=()=>{
-  const N=CR.length,E=EXM(),M=MAXALL(),W=WMAX(),tc=pfTot(),ex=!!E&&pfExam(),full=PF.all;let next=2+(tc?N:0);
+  const N=CR.length,E=EXM(),M=MAXALL(),W=WMAX(),tc=pfTot(),ex=!!E&&pfExam(),full=PF.all;const SB=tc?SUBQ():-1,cp=k=>2+k+(SB>=0&&k>=SB?1:0);let next=2+(tc?N:0)+(SB>=0?1:0);
   const SM=SAME(),wc=(tc&&N>1)?next++:null,ec=ex?next++:null,fc=!tc?null:(SM?wc:next++),xc=tc?next++:null,w=next;
   const o=sheet();top(o,w,'الملخص النهائي لأعمال الفصل');
-  const H=['م','اسم الطالب'].concat(tc?CR.map(p=>p.title+' ('+pMax(p)+')'):[]);
+  const H=['م','اسم الطالب'];if(tc)CR.forEach((p,k)=>{if(k===SB)H.push('مجموع الأعمال ('+SUBMAX()+')');H.push(p.title+' ('+pMax(p)+')')});
   if(wc!==null)H.push(WLBL()+' ('+W+')');if(ec!==null)H.push(CF().exam.label+' ('+E+')');if(tc&&!SM)H.push('المجموع النهائي ('+M+')');if(tc)H.push('النسبة');
-  H.forEach((h,c)=>put(o,2,c,h,(c===wc||c===fc)?ST.ht:ST.hd));
+  H.forEach((h,c)=>put(o,2,c,h,(c===wc||c===fc||(SB>=0&&c===2+SB))?ST.ht:ST.hd));
   S.forEach((s,i)=>{const r=3+i,R=r+1,z=i%2===1,fu=isFull(s);
    put(o,r,0,i+1,B(z));put(o,r,1,pname(s.name),B(z,'n'));
-   if(tc)CR.forEach((p,k)=>put(o,r,2+k,nn(pT(s,p)),B(z),full?("'"+names[k]+"'!"+col(2+p.items.length)+R):undefined));
-   if(wc!==null)put(o,r,wc,worksDone(s)?tot(s):'',B(z,'t'),full?'IF(COUNT('+col(2)+R+':'+col(1+N)+R+')<'+N+',"",ROUND(SUM('+col(2)+R+':'+col(1+N)+R+'),2))':undefined);
+   if(tc)CR.forEach((p,k)=>put(o,r,cp(k),nn(pT(s,p)),B(z),full?("'"+names[k]+"'!"+col(2+p.items.length)+R):undefined));
+   if(SB>=0)put(o,r,2+SB,nn(subT(s)),B(z,'t'),full?'IF(COUNT('+col(2)+R+':'+col(1+SB)+R+')<'+SB+',"",ROUND(SUM('+col(2)+R+':'+col(1+SB)+R+'),2))':undefined);
+   if(wc!==null)put(o,r,wc,worksDone(s)?tot(s):'',B(z,'t'),full?(SB>=0?(()=>{const cs=CR.map((p,k)=>col(cp(k))+R).join(',');return 'IF(COUNT('+cs+')<'+N+',"",ROUND(SUM('+cs+'),2))'})():'IF(COUNT('+col(2)+R+':'+col(1+N)+R+')<'+N+',"",ROUND(SUM('+col(2)+R+':'+col(1+N)+R+'),2))'):undefined);
    const base=col(wc!==null?wc:2)+R;
    if(ec!==null)put(o,r,ec,hasExam(s)?Number(exam(s)):'',B(z));
    if(tc&&!SM)put(o,r,fc,fu?finalTot(s):'',B(z,'t'),full?(ec!==null?'IF(COUNT('+base+','+col(ec)+R+')<2,"",ROUND('+base+'+'+col(ec)+R+',2))':'IF(COUNT('+base+')<1,"",'+base+')'):undefined);
    if(tc)put(o,r,xc,fu?finalTot(s)/M:'',B(z,'p'),(full&&fc!==null)?'IF('+col(fc)+R+'="","",'+col(fc)+R+'/'+M+')':undefined)});
-  return fin(o,[5,32].concat(Array(tc?N:0).fill(18),wc!==null?[20]:[],ec!==null?[16]:[],tc?(SM?[12]:[18,12]):[]),{0:30,1:22,2:44},24,{xSplit:2,ySplit:3,topLeftCell:'C4',activePane:'bottomRight',state:'frozen'});
+  return fin(o,[5,32].concat(Array(tc?N+(SB>=0?1:0):0).fill(18),wc!==null?[20]:[],ec!==null?[16]:[],tc?(SM?[12]:[18,12]):[]),{0:30,1:22,2:44},24,{xSplit:2,ySplit:3,topLeftCell:'C4',activePane:'bottomRight',state:'frozen'});
  };
  const notesSheet=()=>{
   const L=[];S.forEach((s,i)=>nsorted(s,true).forEach(n=>L.push([i,s,n])));if(!L.length)return null;
@@ -1014,11 +1018,11 @@ function periodTableHTML(p){
  return `<table>${cg}<thead>${top}</thead><tbody>${rows}</tbody></table>`;
 }
 function summaryTableHTML(){
- const W=WMAX(),E=EXM(),M=MAXALL(),N=CR.length,tc=pfTot(),ex=!!E&&pfExam();
- const top=`<tr><th>م</th><th>اسم الطالب</th>${tc?CR.map(p=>`<th>${esc(p.title)} (${pMax(p)})</th>`).join(''):''}${(tc&&N>1)?`<th class="tt">${WLBL()} (${W})</th>`:''}${ex?`<th>${esc(CF().exam.label)} (${E})</th>`:''}${(tc&&!SAME())?`<th class="tt">المجموع النهائي (${M})</th>`:''}${tc?'<th>النسبة</th>':''}</tr>`;
+ const W=WMAX(),E=EXM(),M=MAXALL(),N=CR.length,tc=pfTot(),ex=!!E&&pfExam(),SB=tc?SUBQ():-1;
+ const top=`<tr><th>م</th><th>اسم الطالب</th>${tc?CR.map((p,k)=>(k===SB?`<th class="tt">مجموع الأعمال (${SUBMAX()})</th>`:'')+`<th>${esc(p.title)} (${pMax(p)})</th>`).join(''):''}${(tc&&N>1)?`<th class="tt">${WLBL()} (${W})</th>`:''}${ex?`<th>${esc(CF().exam.label)} (${E})</th>`:''}${(tc&&!SAME())?`<th class="tt">المجموع النهائي (${M})</th>`:''}${tc?'<th>النسبة</th>':''}</tr>`;
  const cg=`<colgroup><col style="width:28px"><col style="width:30%"></colgroup>`;
  const rows=S.map((s,i)=>{const fin=isFull(s);
-  return `<tr><td>${i+1}</td><td class="n avatar-cell">${s.photo?`<img src="${s.photo}" alt=""> `:''}${esc(pname(s.name))}</td>${tc?CR.map(p=>`<td>${cv(pT(s,p))}</td>`).join(''):''}${(tc&&N>1)?`<td class="tt">${worksDone(s)?f(tot(s)):''}</td>`:''}${ex?`<td>${hasExam(s)?f(exam(s)):''}</td>`:''}${(tc&&!SAME())?`<td class="tt">${fin?f(finalTot(s)):''}</td>`:''}${tc?`<td>${fin?(finalTot(s)/M*100).toFixed(1)+'%':''}</td>`:''}</tr>`}).join('');
+  return `<tr><td>${i+1}</td><td class="n avatar-cell">${s.photo?`<img src="${s.photo}" alt=""> `:''}${esc(pname(s.name))}</td>${tc?CR.map((p,k)=>(k===SB?`<td class="tt">${cv(subT(s))}</td>`:'')+`<td>${cv(pT(s,p))}</td>`).join(''):''}${(tc&&N>1)?`<td class="tt">${worksDone(s)?f(tot(s)):''}</td>`:''}${ex?`<td>${hasExam(s)?f(exam(s)):''}</td>`:''}${(tc&&!SAME())?`<td class="tt">${fin?f(finalTot(s)):''}</td>`:''}${tc?`<td>${fin?(finalTot(s)/M*100).toFixed(1)+'%':''}</td>`:''}</tr>`}).join('');
  return `<table>${cg}<thead>${top}</thead><tbody>${rows}</tbody></table>`;
 }
 function classHTML(){
@@ -1044,34 +1048,7 @@ function stuHTML(s){
   <div class="sig"><span>المعلم: ${esc(DB.settings.teacher||'....................')}</span><span>ولي الأمر: ....................</span></div></div>`;
 }
 
-/* تقسيم جدول الكشف على الصفحات بالقياس الفعلي: لا يُقطع أي صف (اسم) بين ورقتين.
-   الصفحة الأولى فيها الترويسة، وتتكرر رأس الجدول في كل صفحة، والتوقيع في الأخيرة. */
-function splitRows(h,c1,c2,botH){const n=h.length,tot=h.reduce((a,b)=>a+b,0);
- const cap=(k,j)=>k==1?c1-botH:(j==0?c1:(j==k-1?c2-botH:c2));
- const fit=(k,L)=>{const ch=[];let i=0;for(let j=0;j<k;j++){const c=Math.min(L,cap(k,j));let t=0;const s0=i;while(i<n&&t+h[i]<=c){t+=h[i];i++}ch.push([s0,i])}return i>=n?ch:null};
- for(let k=1;k<=n;k++){const hi0=Math.max(c1,c2);let best=fit(k,hi0);if(!best)continue;let lo=tot/k,hi=hi0;
-  for(let it=0;it<24;it++){const m=(lo+hi)/2,t=fit(k,m);if(t){best=t;hi=m}else lo=m}
-  return best.filter(c=>c[1]>c[0])}
- return h.map((_,i)=>[i,i+1])}
-function paginateCL(html){let fr=null;try{
- const PW=1000,PH=680;/* A4 أفقي: نقيس بعرض أضيق قليلًا (1000px) ونترك هامش ارتفاع (680px من 733px) تحسبًا لهوامش الطابعة في تطبيقي الآيفون والأندرويد */
- fr=document.createElement('iframe');fr.style.cssText='position:fixed;left:-20000px;top:0;width:'+PW+'px;height:900px;border:0;visibility:hidden';document.body.appendChild(fr);
- const d=fr.contentDocument;d.open();d.write('<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><style>body{margin:0;padding:0;background:#fff}</style>'+sty(true)+'</head><body><div id="pt" style="display:block">'+html+'</div></body></html>');d.close();
- const root=d.getElementById('pt'),out=[];let changed=false;
- [...root.children].forEach(el=>{
-  if(el.classList.contains('pb'))return;
-  const tbl=el.classList.contains('rp')&&el.classList.contains('cl')?el.querySelector('table'):null,tb=tbl&&tbl.tBodies[0];
-  if(!tb||tb.rows.length<2){out.push(el.outerHTML);return}
-  const R=x=>x.getBoundingClientRect(),eb=R(el),tr=R(tbl),topH=tr.top-eb.top,botH=eb.bottom-tr.bottom,thH=R(tbl.tHead).height;
-  const hs=[...tb.rows].map(r=>R(r).height),ch=splitRows(hs,PH-topH-thH,PH-thH,botH);
-  if(ch.length<2){out.push(el.outerHTML);return}
-  changed=true;
-  ch.forEach((c,j)=>{const cl=el.cloneNode(true),t=cl.querySelector('table');[...cl.querySelector('tbody').rows].forEach((r,i)=>{if(i<c[0]||i>=c[1])r.remove()});
-   if(j>0)while(cl.firstElementChild&&cl.firstElementChild!==t)cl.removeChild(cl.firstElementChild);
-   if(j<ch.length-1)cl.querySelectorAll('.sig,.page-footer').forEach(x=>x.remove());
-   out.push(cl.outerHTML)})});
- return changed?out.join('<div class="pb"></div>'):html}catch(e){return html}finally{if(fr&&fr.parentNode)fr.parentNode.removeChild(fr)}}
-function build(){const s=S.find(x=>x.id===sel);if(pk==='notes')return{h:notesHTML(),land:false,name:'تقرير_ملاحظات_'+safeName(curC().name)};if(pk==='student'&&s)return{h:stuHTML(s),land:false,name:'تقرير_'+safeName(s.name)};return{h:paginateCL(classHTML()),land:true,name:'كشف_درجات_'+safeName(curC().name)}}
+function build(){const s=S.find(x=>x.id===sel);if(pk==='notes')return{h:notesHTML(),land:false,name:'تقرير_ملاحظات_'+safeName(curC().name)};if(pk==='student'&&s)return{h:stuHTML(s),land:false,name:'تقرير_'+safeName(s.name)};return{h:classHTML(),land:true,name:'كشف_درجات_'+safeName(curC().name)}}
 const sty=land=>`<style>@page{size:A4 ${land?'landscape':'portrait'};margin:8mm}${RC}</style>`;
 function fullDoc(b,auto){return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${b.name}</title><style>body{margin:0;padding:12px;background:#fff}</style></head><body><div id="pt" style="display:block">${sty(b.land)}${b.h}</div>${auto?'<script>window.onload=function(){setTimeout(function(){window.print()},500)}<\/script>':''}</body></html>`}
 function tryIframePrint(html){return new Promise(res=>{
