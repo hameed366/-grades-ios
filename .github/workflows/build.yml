@@ -113,6 +113,10 @@ jobs:
           xcrun simctl launch "$UDID" com.apple.springboard || true
           sleep 5
           xcrun simctl io "$UDID" screenshot "qa-out/${{ matrix.tool }}-home.png"
+          for f in qa-out/${{ matrix.tool }}-home.png qa-out/${{ matrix.tool }}-app.png; do
+            sips -Z 300 -s format jpeg -s formatOptions 60 "$f" --out /tmp/x.jpg >/dev/null
+            echo "IMG-BEGIN $(basename $f)"; base64 -i /tmp/x.jpg | tr -d '\n'; echo; echo "IMG-END"
+          done
 
       - uses: actions/upload-artifact@v4
         if: always()
