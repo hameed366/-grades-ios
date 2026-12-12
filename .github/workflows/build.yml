@@ -105,7 +105,9 @@ jobs:
           ls "$APP" | grep -i -E "Assets.car|AppIcon" | head; echo "--- icon files"; find "$APP" -maxdepth 1 -iname "*AppIcon*" -o -maxdepth 1 -name Assets.car
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
           xcrun simctl launch "$UDID" "${{ matrix.id }}" && echo "RESULT launched PASS"
-          sleep 15
+          sleep 12
+          xcrun simctl io "$UDID" screenshot "qa-out/${{ matrix.tool }}-app-12s.png"
+          sleep 25
           xcrun simctl io "$UDID" screenshot "qa-out/${{ matrix.tool }}-app.png"
           xcrun simctl spawn "$UDID" launchctl list | grep -q "${{ matrix.id }}" && echo "RESULT running PASS" || echo "RESULT running FAIL"
           xcrun simctl terminate "$UDID" "${{ matrix.id }}"
@@ -113,7 +115,7 @@ jobs:
           xcrun simctl launch "$UDID" com.apple.springboard || true
           sleep 5
           xcrun simctl io "$UDID" screenshot "qa-out/${{ matrix.tool }}-home.png"
-          for f in qa-out/${{ matrix.tool }}-home.png qa-out/${{ matrix.tool }}-app.png; do
+          for f in qa-out/${{ matrix.tool }}-home.png qa-out/${{ matrix.tool }}-app-12s.png qa-out/${{ matrix.tool }}-app.png; do
             sips -Z 300 -s format jpeg -s formatOptions 60 "$f" --out /tmp/x.jpg >/dev/null
             echo "IMG-BEGIN $(basename $f)"; base64 -i /tmp/x.jpg | tr -d '\n'; echo; echo "IMG-END"
           done
