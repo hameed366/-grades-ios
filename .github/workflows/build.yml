@@ -25,12 +25,11 @@ jobs:
 
       - name: Prepare files
         run: |
-          mkdir -p App/Sources App/www App/Assets.xcassets/AppIcon.appiconset
+          mkdir -p App/Sources App/www App/Assets.xcassets
           cp AppDelegate.swift ViewController.swift App/Sources/
           cp "${{ matrix.tool }}.html" App/www/index.html
-          cp "icon-${{ matrix.tool }}.png" App/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+          cp -R "icons/${{ matrix.tool }}/AppIcon.appiconset" App/Assets.xcassets/AppIcon.appiconset
           printf '%s' '{"info":{"author":"xcode","version":1}}' > App/Assets.xcassets/Contents.json
-          printf '%s' '{"images":[{"filename":"icon-1024.png","idiom":"universal","platform":"ios","size":"1024x1024"}],"info":{"author":"xcode","version":1}}' > App/Assets.xcassets/AppIcon.appiconset/Contents.json
 
       - name: Generate Xcode project
         env:
@@ -56,3 +55,67 @@ jobs:
         with:
           name: ${{ matrix.tool }}-ipa
           path: ${{ matrix.tool }}.ipa
+
+  simulator-test:
+    needs: build
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { tool: math, name: "درجات الرياضيات", id: com.hameed.grades.math }
+          - { tool: science, name: "درجات العلوم", id: com.hameed.grades.science }
+          - { tool: english, name: "درجات اللغة الإنجليزية", id: com.hameed.grades.english }
+          - { tool: arabic, name: "درجات اللغة العربية", id: com.hameed.grades.arabic }
+          - { tool: any-subject, name: "درجات المواد", id: com.hameed.grades.any }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Prepare files
+        run: |
+          mkdir -p App/Sources App/www App/Assets.xcassets
+          cp AppDelegate.swift ViewController.swift App/Sources/
+          cp "${{ matrix.tool }}.html" App/www/index.html
+          cp -R "icons/${{ matrix.tool }}/AppIcon.appiconset" App/Assets.xcassets/AppIcon.appiconset
+          printf '%s' '{"info":{"author":"xcode","version":1}}' > App/Assets.xcassets/Contents.json
+
+      - name: Generate Xcode project
+        env:
+          APP_NAME: ${{ matrix.name }}
+          BUNDLE_ID: ${{ matrix.id }}
+        run: xcodegen generate
+
+      - name: Build for simulator
+        run: |
+          xcodebuild -project App.xcodeproj -scheme App -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+
+      - name: Simulator smoke test
+        run: |
+          mkdir -p qa-out
+          UDID=$(xcrun simctl list devices available | grep -m1 "iPhone" | grep -oE '[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}')
+          echo "UDID=$UDID"
+          xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b
+          APP=build/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl install "$UDID" "$APP" && echo "RESULT installed PASS"
+          ls "$APP" | grep -i -E "Assets.car|AppIcon" | head; echo "--- icon files"; find "$APP" -maxdepth 1 -iname "*AppIcon*" -o -maxdepth 1 -name Assets.car
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist"
+          xcrun simctl launch "$UDID" "${{ matrix.id }}" && echo "RESULT launched PASS"
+          sleep 15
+          xcrun simctl io "$UDID" screenshot "qa-out/${{ matrix.tool }}-app.png"
+          xcrun simctl spawn "$UDID" launchctl list | grep -q "${{ matrix.id }}" && echo "RESULT running PASS" || echo "RESULT running FAIL"
+          xcrun simctl terminate "$UDID" "${{ matrix.id }}"
+          xcrun simctl openurl "$UDID" "about:blank" || true
+          xcrun simctl launch "$UDID" com.apple.springboard || true
+          sleep 5
+          xcrun simctl io "$UDID" screenshot "qa-out/${{ matrix.tool }}-home.png"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.tool }}-simulator-qa
+          path: qa-out/
